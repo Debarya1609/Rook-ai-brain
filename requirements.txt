@@ -1,7 +1,21 @@
-annotated-types==0.7.0
-beautifulsoup4==4.12.3
-pydantic==2.12.5
-pydantic_core==2.41.5
-requests==2.32.3
-typing-inspection==0.4.2
-typing_extensions==4.15.0
+# --- Web Server ---
+fastapi
+uvicorn
+python-dotenv
+
+# --- Database & LLM ---
+supabase
+google-genai
+openai
+
+# --- Web Scraping & HTTP ---
+requests
+beautifulsoup4
+httpx
+
+# --- Data Validation & Types ---
+pydantic
+pydantic_core
+annotated-types
+typing_extensions
+typing-inspection

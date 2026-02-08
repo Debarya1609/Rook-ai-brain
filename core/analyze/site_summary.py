@@ -1,11 +1,11 @@
+import json
 from typing import Dict, Any, List
-
 from services.llm import LLMClient
-
 
 class SiteSummaryAnalyzer:
     """
-    Synthesizes all page summaries into a site-wide verdict.
+    Synthesizes all individual page summaries into a cohesive site-wide verdict.
+    Identifies global patterns in narrative cohesion and conversion health.
     """
 
     def __init__(self):
@@ -21,7 +21,8 @@ class SiteSummaryAnalyzer:
             raw_output = self.llm.generate(prompt)
             parsed = self._parse_output(raw_output)
             source = "llm"
-        except Exception:
+        except Exception as e:
+            print(f"SiteSummary Error: {e}")
             parsed = self._mock_summary(context)
             source = "mock"
 
@@ -33,60 +34,27 @@ class SiteSummaryAnalyzer:
             "confidence_level": "medium",
         }
 
+    # -----------------------------
+    # Prompt construction
+    # -----------------------------
+
     def _build_prompt(self, context: Dict[str, Any]) -> str:
         return f"""
 SYSTEM:
-You are a senior marketing analyst. Follow the internal steps exactly.
+You are a senior marketing analyst. Your task is to provide a site-wide synthesis of the brand's digital presence.
 
 GLOBAL INTERPRETATION RULE:
-- site_description = high-level summary of visible content for any URL type
-- audience_signals = inferred audience indicators from observable content
-- cta_signals = any CTA (follow, subscribe, contact, DM, link-in-bio, book, buy, learn more)
-- trust_signals = any credibility indicator (testimonials, comments, likes, consistency, branding quality)
-- source_type = descriptive label only; do NOT gate logic
+- page_summaries: analysis of individual URLs.
+- trust_signals: credibility markers across the site.
+- cta_signals: conversion triggers observed.
 
-PRIMARY TASK DEFINITION:
-Analyze the available content surface only. A valid outcome may conclude no business, audience,
-market, or offering can be inferred. This is not a failure.
-
-TASK DEFINITION (HIGHEST PRIORITY):
-You are analyzing an INPUT CONTENT SURFACE.
-First determine whether meaningful content exists.
-ONLY IF content exists, infer business, audience, market, or positioning.
-If content does NOT exist, explicitly state no business context can be determined.
-
-CRITICAL INFERENCE RULE:
-If site_description and other content inputs are empty, minimal, or inaccessible:
-- Do NOT infer business type, audience, market, or offering
-- Treat this as content-surface analysis focused on absence of content
-- Explicitly state business intent cannot be determined
-- Reduce confidence
- - confidence_level MUST be "low"
-
-GLOBAL RULE — NO FORCED GUESSING:
-If a conclusion cannot be validated directly from inputs, output “INSUFFICIENT EVIDENCE”
-and state what is observable and why confidence is limited.
-
-Step 1: Extract Hard Facts
-- Is this a service business, product, or content brand?
-- What is explicitly being sold?
-- Is pricing present? (If yes, note price level)
-- What is the primary CTA type?
-
-Step 2: Evidence Validation Gate
-- Any claim MUST be traceable to at least one input signal
-- If not traceable, do not state it
-
-Step 3: Insight Construction
-- Synthesize strengths/weaknesses from page summaries only
-- Narrative cohesion and conversion health must cite evidence or explicit absences
-
-Step 4: Confidence Calculation
-- Default confidence is LOW
-- Increase only when multiple independent signals support the same conclusion
+TASK DEFINITION:
+Synthesize strengths and weaknesses based ONLY on the provided page summaries. 
+If content is thin, state explicitly that intent cannot be determined. 
+Do not invent pricing or offerings not present in the signals.
 
 USER:
-Return a JSON object with this structure:
+Return ONLY a JSON object (no markdown) with this structure:
 {{
   "site_score": float,
   "strengths": [str],
@@ -104,28 +72,28 @@ cta_signals: {context.get("cta_signals", [])}
 
     def _parse_output(self, raw_output: str) -> Dict[str, Any]:
         try:
-            import json
-
-            parsed = json.loads(raw_output)
-            if isinstance(parsed, dict):
-                return parsed
+            clean_output = raw_output.strip().replace("```json", "").replace("```", "")
+            return json.loads(clean_output)
         except Exception:
-            pass
+            return {
+                "site_score": 0.0,
+                "strengths": [],
+                "weaknesses": [],
+                "narrative_cohesion": "Parsing error in synthesis.",
+                "conversion_health": "Check input data.",
+            }
 
-        return {
-            "site_score": 0.0,
-            "strengths": [],
-            "weaknesses": [],
-            "narrative_cohesion": "",
-            "conversion_health": "",
-        }
+    # -----------------------------
+    # Mock fallback (Hackathon Safety)
+    # -----------------------------
 
     def _mock_summary(self, context: Dict[str, Any]) -> Dict[str, Any]:
         page_summaries = context.get("page_summaries", []) or []
         trust_signals = context.get("trust_signals", [])
         cta_signals = context.get("cta_signals", [])
-        value_prop = context.get("value_proposition", "") or "the offering"
+        value_prop = context.get("value_proposition", "") or "the core offering"
 
+        # Heuristic: Average the scores of individual pages
         clarity_scores = [
             p.get("clarity_score", 0.0) for p in page_summaries if isinstance(p, dict)
         ]
@@ -135,32 +103,19 @@ cta_signals: {context.get("cta_signals", [])}
         weaknesses: List[str] = []
 
         if avg_score >= 7.0:
-            strengths.append("Messaging clarity is consistent across key pages")
+            strengths.append("Consistent messaging across all indexed pages")
         else:
-            weaknesses.append("Messaging clarity varies across pages")
+            weaknesses.append("Messaging clarity varies significantly by page")
 
         if trust_signals:
-            strengths.append("Credibility cues are present")
+            strengths.append("Strong use of social proof and credibility cues")
         else:
-            weaknesses.append("Credibility cues are limited")
-
-        if cta_signals:
-            strengths.append("CTAs are visible across the site")
-        else:
-            weaknesses.append("CTAs are inconsistent or weak")
-
-        site_score = max(0.0, min(10.0, round(avg_score, 1)))
+            weaknesses.append("Lack of visible trust signals increases friction")
 
         return {
-            "site_score": site_score,
-            "strengths": strengths or [f"Core positioning around {value_prop} is present"],
-            "weaknesses": weaknesses or ["Differentiation could be sharper"],
-            "narrative_cohesion": (
-                "Narrative flow is mostly coherent but would benefit from clearer sequencing."
-            ),
-            "conversion_health": (
-                "Conversion readiness is moderate; strengthen proof and CTA clarity."
-                if not cta_signals or not trust_signals
-                else "Conversion readiness is solid across primary pages."
-            ),
+            "site_score": max(0.0, min(10.0, round(avg_score, 1))),
+            "strengths": strengths or [f"Foundation established for {value_prop}"],
+            "weaknesses": weaknesses or ["Market differentiation is currently too broad"],
+            "narrative_cohesion": "The narrative is functional but lacks a compelling 'reason why' sequence.",
+            "conversion_health": "Moderate. CTA visibility is present but trust density is too low for high-ticket conversion."
         }

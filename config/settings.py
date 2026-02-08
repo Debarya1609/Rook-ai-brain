@@ -1,23 +1,25 @@
 import os
+from dotenv import load_dotenv, find_dotenv
 
+# Force load environment variables here as well to be safe
+load_dotenv(find_dotenv())
 
 class LLMSettings:
     """
     Central LLM configuration.
-    Switch provider here without touching any logic.
     """
-
     # Options: "openrouter", "gemini"
-    PROVIDER = "openrouter"
+    # Defaults to gemini if not specified in .env
+    PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
 
     # ---- OpenRouter config ----
     OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-    OPENROUTER_MODEL = "google/gemini-3-pro-preview"
+    OPENROUTER_MODEL = "google/gemini-2.0-flash-001" # Updated to Flash 2.0
 
-    # ---- Gemini native config (for final submission) ----
+    # ---- Gemini native config ----
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-    GEMINI_MODEL = "gemini-pro"
+    GEMINI_MODEL = "gemini-2.0-flash" # Updated for final submission efficiency
 
     # ---- Common settings ----
     TEMPERATURE = 0.3   
-    MAX_TOKENS = 2048
+    MAX_TOKENS = 4096
